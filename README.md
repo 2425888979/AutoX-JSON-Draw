@@ -12,7 +12,6 @@ main.js                   AutoX.js 主脚本（Rhino）
 words/                    词库（当前 14 个词，暂无别名）
 _模板.json                词条模板（_ 开头不加载）
 img2json.html             单文件离线图片转 JSON（AutoX 里打开，v4）
-tools/img2json.js         Node 命令行版图片转 JSON（DSH Ubuntu 用）
 看标定.js                 查看当前画布标定坐标的辅助脚本
 ```
 
