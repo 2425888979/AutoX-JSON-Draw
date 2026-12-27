@@ -53,67 +53,13 @@ words/                 词库文件夹，一个词一个 .json，文件名即词
 设置     拉伸铺满 / 清除标定 / 重新载入词库 / 词库信息
 退出     结束脚本
 ```
-
-## 词库文件
-
-目录：
-
-```
-/sdcard/脚本/sketch-injector/words/
-```
-
-文件名就是提示词，比如 `猫.json`、`房子.json`；`_` 开头的文件不加载
-（`_模板.json` 可直接复制改名）。增删文件后在悬浮条
-**设置 → 重新载入词库**，不用重启脚本。
-
-一个词的文件格式（坐标 0~1）：
-
-```json
-{
-  "group": "动物",
-  "variants": [
-    {
-      "strokes": [
-        [[0.1, 0.2], [0.3, 0.4], [0.5, 0.3]],
-        [[0.2, 0.6], [0.4, 0.7]]
-      ]
-    }
-  ]
-}
-```
-
-- `variants` 可放多个变体，重画时轮换
-- 只写一个变体时可直接 `{"group":"动物","strokes":[...]}` 
-- 别名文件：`{"alias":"猫","group":"动物"}`
-- 点坐标必须在 0~1，每笔至少 2 点
-- `group` 可省略（归入“其他”）；分类名自由
-- 只需要 `words/`；旧的 `sketches.json` 已不再读取，可以删除
-
 ## 注意
 
 - 坐标按屏幕像素记录，换横竖屏或分辨率后需重新标定。
-- 现有词库 232 词加 18 个别名；查不到的词不会画，可在 words/ 自行补。
+- 现有词库 232 词加 18 个别名；
+- 词库待细致完善，查不到的词不会画，可在 words/ 自行补json文件。
 - 笔画按弧长匀速，首笔几乎立即落下，整幅通常 3~5 秒。
 - 个别 App 会拒收无障碍手势或判定为外挂，先在系统画板 / 便签上试一次。
 - 自动读词可能被聊天区的同名词误触发，默认关闭。
 - 数据来源：Google QuickDraw simplified dataset（CC BY 4.0）。
 - 请只在允许的场合使用。
-
-## 词库来源与重新生成
-
-工程目录下：
-
-```
-tools/wordmap.py      中文 → QuickDraw 分类映射
-tools/gen_library.py  下载前 400KB/类，过滤 recognized，RDP 抽稀
-tools/split_lib.py    把 data/sketches.json 拆成 words/ 单文件
-tools/sample.png      样例渲染
-```
-
-重新生成：
-
-```
-cd sketch-injector
-python3 tools/gen_library.py
-python3 tools/split_lib.py
-```
