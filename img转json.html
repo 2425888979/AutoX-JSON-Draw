@@ -1,0 +1,1167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f1e8">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'">
+<title>图片转 JSON · 离线</title>
+<style>
+  :root {
+    --bg: #f4f1e8;
+    --panel: #fffdf8;
+    --field: #fffefb;
+    --ink: #202522;
+    --muted: #6d716b;
+    --line: #d8d0c0;
+    --accent: #1f6f5c;
+    --accent-soft: #e6f0eb;
+    --accent-ink: #ffffff;
+    --danger: #b23a2e;
+    --warn: #94620f;
+    --ok: #1f6f5c;
+    --shadow: 0 1px 0 rgba(0,0,0,.03), 0 10px 28px rgba(58,48,28,.06);
+    --radius: 18px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141715;
+      --panel: #1c211e;
+      --field: #171c19;
+      --ink: #eef2ec;
+      --muted: #9da59d;
+      --line: #344037;
+      --accent: #73c6a9;
+      --accent-soft: #1d2d25;
+      --accent-ink: #0d1713;
+      --danger: #ef9382;
+      --warn: #e0b56c;
+      --ok: #8fd1b6;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 20px 14px 56px; }
+  .hero { padding: 6px 2px 8px; }
+  .badge {
+    display: inline-block; font-size: 12px; color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    background: var(--accent-soft); border-radius: 999px; padding: 3px 10px;
+  }
+  h1 { font-size: clamp(22px, 6vw, 30px); margin: 10px 0 2px; letter-spacing: .02em; }
+  .hero p { margin: 0; color: var(--muted); font-size: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 15px 14px; margin: 13px 0;
+    box-shadow: var(--shadow);
+  }
+  .card-title {
+    font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--muted);
+    margin-bottom: 11px;
+  }
+  .drop {
+    position: relative; display: block; width: 100%; text-align: center;
+    border: 1.5px dashed var(--line); border-radius: 14px;
+    background: var(--accent-soft); padding: 20px 12px; cursor: pointer;
+    transition: border-color .15s, background .15s, transform .15s;
+  }
+  .drop:hover, .drop:focus-visible { border-color: var(--accent); }
+  .drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); transform: scale(.995); }
+  .drop.disabled { opacity: .55; cursor: default; }
+  .drop strong { display: block; font-size: 16px; }
+  .drop span { display: block; font-size: 13px; color: var(--muted); margin-top: 3px; }
+  .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 9px; }
+  .files { margin-top: 10px; display: grid; gap: 8px; }
+  .empty { color: var(--muted); font-size: 13px; margin: 2px 0; }
+  .file-row {
+    display: flex; align-items: center; gap: 10px;
+    border: 1px solid var(--line); border-radius: 12px; padding: 7px 9px;
+    background: var(--field);
+  }
+  .file-row img {
+    width: 52px; height: 52px; object-fit: contain; border-radius: 8px;
+    background: #fff; border: 1px solid var(--line); flex: 0 0 auto;
+  }
+  .file-info { min-width: 0; flex: 1 1 auto; }
+  .file-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-tag { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .icon-btn {
+    border: 1px solid var(--line); background: transparent; color: var(--muted);
+    border-radius: 9px; padding: 7px 9px; min-height: 38px; font-size: 12.5px; cursor: pointer;
+  }
+  .icon-btn:hover { color: var(--danger); border-color: var(--danger); }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label.field { display: block; font-size: 12.5px; color: var(--muted); }
+  label.field input, label.field select {
+    display: block; width: 100%; margin-top: 5px; padding: 10px 11px;
+    border: 1px solid var(--line); border-radius: 11px;
+    background: var(--field); color: var(--ink); outline: none; font-size: 16px;
+  }
+  label.field input:focus, label.field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+  details.adv { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 9px; }
+  details.adv summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; user-select: none; }
+  .adv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 9px; }
+  .row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .result { margin-top: 6px; }
+  button.primary, button.ghost {
+    min-height: 47px; border-radius: 12px; padding: 10px 17px; cursor: pointer;
+    border: 1px solid transparent; font-weight: 650;
+  }
+  button.primary { background: var(--accent); color: var(--accent-ink); }
+  button.ghost { background: transparent; border-color: var(--line); color: var(--ink); }
+  button.primary:hover { filter: brightness(1.05); }
+  button.ghost:hover { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; filter: none; }
+  button:focus-visible, .drop:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .status { margin-top: 12px; min-height: 1.5em; font-size: 13.5px; color: var(--muted); word-break: break-word; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--danger); }
+  .status.warn { color: var(--warn); }
+  .meta { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+  .save-link { color: var(--accent); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; padding: 6px 2px; }
+  .previews { display: grid; gap: 11px; margin-top: 12px; }
+  .preview-box { border: 1px solid var(--line); border-radius: 13px; padding: 8px; background: var(--field); }
+  .preview-label { color: var(--muted); font-size: 12px; margin: 1px 2px 7px; }
+  .preview-canvas { display: block; width: 100%; height: auto; border-radius: 9px; background: #fff; }
+  .foot { color: var(--muted); font-size: 12px; padding: 4px 3px; }
+  .foot p { margin: 6px 0; }
+  .foot code { font-size: 11.5px; }
+  body.is-busy .drop { pointer-events: none; }
+  body.is-busy .file-row .icon-btn { pointer-events: none; opacity: .45; }
+  @media (max-width: 380px) {
+    .form-grid, .adv-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="hero">
+    <span class="badge">纯离线 v2 · 图片不出手机</span>
+    <h1>图片 → 你画我猜 JSON</h1>
+    <p>选一张或几张线稿，生成 AutoX 词库能直接用的 JSON。</p>
+  </header>
+
+  <section class="card" aria-labelledby="t1">
+    <div class="card-title" id="t1">1 · 选图</div>
+    <div id="drop" class="drop" role="button" tabindex="0" aria-label="选择图片">
+      <strong>点这里选图片</strong>
+      <span>也可以把图片拖进来</span>
+      <input id="file" class="file-input" type="file" accept="image/*" multiple>
+    </div>
+    <div class="hint">支持 JPG / PNG / WebP。多张图会作为同一个词的多个画法（variants），写入同一个 JSON。</div>
+    <div id="files" class="files"></div>
+  </section>
+
+  <section class="card" aria-labelledby="t2">
+    <div class="card-title" id="t2">2 · 词名与分类</div>
+    <div class="form-grid">
+      <label class="field">词名（文件名）
+        <input id="word" type="text" placeholder="如：兔" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">分类
+        <input id="group" type="text" value="其他" placeholder="如：动物" autocomplete="off" spellcheck="false">
+      </label>
+    </div>
+    <details class="adv">
+      <summary>高级设置</summary>
+      <div class="adv-grid">
+        <label class="field">反色
+          <select id="invert">
+            <option value="auto">自动</option>
+            <option value="on">强制反色</option>
+            <option value="off">不反色</option>
+          </select>
+        </label>
+        <label class="field">灰度阈值
+          <input id="threshold" type="number" min="15" max="240" inputmode="numeric" placeholder="自动">
+        </label>
+        <label class="field">最大处理边长
+          <select id="maxSize">
+            <option value="1000">1000 px</option>
+            <option value="1200" selected>1200 px</option>
+            <option value="1600">1600 px</option>
+            <option value="2000">2000 px</option>
+          </select>
+        </label>
+      </div>
+      <div class="hint">线稿越干净效果越好。黑底白线可开启反色；线条太粗/太细时可手动调阈值。</div>
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="t3">
+    <div class="card-title" id="t3">3 · 生成</div>
+    <div class="row">
+      <button id="gen" class="primary" type="button">生成 JSON</button>
+      <button id="clear" class="ghost" type="button">清空</button>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite">等待选图</div>
+    <div id="result" class="row result" hidden>
+      <button id="save" class="primary" type="button" disabled>下载 JSON</button>
+      <button id="share" class="ghost" type="button" hidden>分享保存</button>
+      <button id="copy" class="ghost" type="button" disabled>复制</button>
+      <a id="saveLink" class="save-link" download hidden>备用保存链接</a>
+      <span id="meta" class="meta"></span>
+    </div>
+    <div id="previews" class="previews"></div>
+  </section>
+
+  <footer class="foot">
+    <p>生成后把 JSON 放进 AutoX 的 <code>words/</code> 目录，再在悬浮条里「设置 → 重新载入词库」。</p>
+    <p>预览只在页面显示，不写入目录。JSON 文件由浏览器的下载功能保存（通常到 Download）。</p>
+    <p>若提示 Blob 下载失败：本页 v2 已改用 data: 直链。仍不行时点「备用保存链接」「分享保存」或「复制」，也可换 Chrome 打开本页。</p>
+  </footer>
+</main>
+
+<script>
+
+/* Core of image -> strokes. Works in browsers (ImageData-like RGBA) and Node. */
+(function(global){
+'use strict';
+function median(arr) {
+  if (!arr.length) return 0;
+  const a = arr.slice().sort((x, y) => x - y);
+  return a[a.length >> 1];
+}
+
+// 8 邻域连通域。返回 {lab, comps}，comps 内带像素表。
+function labelComponents(mask, W, H) {
+  const lab = new Int32Array(W * H).fill(-1);
+  const comps = [];
+  const stack = new Int32Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    if (!mask[i] || lab[i] >= 0) continue;
+    const id = comps.length;
+    let sp = 0;
+    stack[sp++] = i;
+    lab[i] = id;
+    let area = 0, minx = W, maxx = -1, miny = H, maxy = -1;
+    const pix = [];
+    while (sp) {
+      const p = stack[--sp];
+      pix.push(p);
+      area++;
+      const x = p % W, y = (p / W) | 0;
+      if (x < minx) minx = x;
+      if (x > maxx) maxx = x;
+      if (y < miny) miny = y;
+      if (y > maxy) maxy = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const q = ny * W + nx;
+        if (mask[q] && lab[q] < 0) { lab[q] = id; stack[sp++] = q; }
+      }
+    }
+    comps.push({ id, area, minx, maxx, miny, maxy, pix });
+  }
+  return { lab, comps };
+}
+
+// Zhang-Suen 细化
+function thin(mask, W, H) {
+  const m = new Uint8Array(mask);
+  let changed = true;
+  let iter = 0;
+  const rem = [];
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : m[y * W + x];
+  while (changed && iter < 120) {
+    changed = false;
+    iter++;
+    for (let step = 0; step < 2; step++) {
+      rem.length = 0;
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const p = y * W + x;
+        if (!m[p]) continue;
+        const p2 = at(x, y - 1), p3 = at(x + 1, y - 1), p4 = at(x + 1, y);
+        const p5 = at(x + 1, y + 1), p6 = at(x, y + 1), p7 = at(x - 1, y + 1);
+        const p8 = at(x - 1, y), p9 = at(x - 1, y - 1);
+        const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+        if (B < 2 || B > 6) continue;
+        const seq = [p2, p3, p4, p5, p6, p7, p8, p9, p2];
+        let A = 0;
+        for (let k = 0; k < 8; k++) if (seq[k] === 0 && seq[k + 1] === 1) A++;
+        if (A !== 1) continue;
+        const c1 = step === 0 ? p2 * p4 * p6 : p2 * p4 * p8;
+        const c2 = step === 0 ? p4 * p6 * p8 : p2 * p6 * p8;
+        if (c1 === 0 && c2 === 0) rem.push(p);
+      }
+      if (rem.length) { changed = true; for (const p of rem) m[p] = 0; }
+    }
+  }
+  return m;
+}
+
+// 八邻域倒角距离（到最近背景的距离，前景像素大于 0）
+function distanceTransform(mask, W, H) {
+  const d = new Float32Array(W * H);
+  const INF = 1e9;
+  for (let i = 0; i < W * H; i++) d[i] = mask[i] ? INF : 0;
+  const a = 1, b = Math.SQRT2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (d[i] === 0) continue;
+    let m = d[i];
+    if (x > 0) m = Math.min(m, d[i - 1] + a);
+    if (y > 0) {
+      m = Math.min(m, d[i - W] + a);
+      if (x > 0) m = Math.min(m, d[i - W - 1] + b);
+      if (x < W - 1) m = Math.min(m, d[i - W + 1] + b);
+    }
+    d[i] = m;
+  }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+    const i = y * W + x;
+    if (d[i] === 0) continue;
+    let m = d[i];
+    if (x < W - 1) m = Math.min(m, d[i + 1] + a);
+    if (y < H - 1) {
+      m = Math.min(m, d[i + W] + a);
+      if (x < W - 1) m = Math.min(m, d[i + W + 1] + b);
+      if (x > 0) m = Math.min(m, d[i + W - 1] + b);
+    }
+    d[i] = m;
+  }
+  return d;
+}
+
+const RING = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+
+function crossing(p, W, H, sk) {
+  const x = p % W, y = (p / W) | 0;
+  const seq = [
+    sk[(y - 1) * W + x], sk[(y - 1) * W + x + 1], sk[y * W + x + 1], sk[(y + 1) * W + x + 1],
+    sk[(y + 1) * W + x], sk[(y + 1) * W + x - 1], sk[y * W + x - 1], sk[(y - 1) * W + x - 1],
+  ];
+  let A = 0;
+  for (let k = 0; k < 8; k++) if (seq[k] === 0 && seq[(k + 1) % 8] === 1) A++;
+  return A;
+}
+
+function neighborSlots(p, W, H, sk) {
+  const x = p % W, y = (p / W) | 0;
+  return RING.map(([dx, dy]) => {
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) return -1;
+    const q = ny * W + nx;
+    return sk[q] ? q : -1;
+  });
+}
+
+function neighborGroups(p, W, H, sk) {
+  const slots = neighborSlots(p, W, H, sk);
+  const groups = [];
+  if (slots.every(v => v < 0)) return groups;
+  if (slots.every(v => v >= 0)) return [slots.slice()];
+  for (let i = 0; i < 8; i++) {
+    if (slots[i] >= 0 && slots[(i + 7) % 8] < 0) {
+      const g = [];
+      let j = i;
+      while (slots[j % 8] >= 0) { g.push(slots[j % 8]); j++; }
+      groups.push(g);
+    }
+  }
+  return groups;
+}
+
+function chooseNext(p, prev, W, H, sk) {
+  const groups = neighborGroups(p, W, H, sk);
+  const gIn = groups.find(g => g.includes(prev));
+  if (!gIn) return null;
+  const px = p % W, py = (p / W) | 0;
+  const qx = prev % W, qy = (prev / W) | 0;
+  const dx = px - qx, dy = py - qy;
+  let best = null, bestDot = -Infinity;
+  for (const g of groups) {
+    if (g === gIn) continue;
+    for (const q of g) {
+      const dot = ((q % W) - px) * dx + (((q / W) | 0) - py) * dy;
+      if (dot > bestDot) { bestDot = dot; best = q; }
+    }
+  }
+  return best;
+}
+
+function rdp(points, eps) {
+  if (points.length < 3) return points.slice();
+  const keep = new Uint8Array(points.length);
+  keep[0] = 1; keep[points.length - 1] = 1;
+  const stack = [[0, points.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    const [x1, y1] = points[a], [x2, y2] = points[b];
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+    let md = -1, idx = -1;
+    for (let i = a + 1; i < b; i++) {
+      const [x, y] = points[i];
+      const d = Math.abs(dy * (x - x1) - dx * (y - y1)) / len;
+      if (d > md) { md = d; idx = i; }
+    }
+    if (md > eps && idx > 0) { keep[idx] = 1; stack.push([a, idx], [idx, b]); }
+  }
+  const out = [];
+  for (let i = 0; i < points.length; i++) if (keep[i]) out.push(points[i]);
+  return out;
+}
+
+// 闭环不能直接首尾做 RDP（首尾重合会退化为两点），先切成两半
+function simplifyPath(pts, eps) {
+  if (pts.length >= 4) {
+    const a = pts[0], b = pts[pts.length - 1];
+    if (a[0] === b[0] && a[1] === b[1]) {
+      const uniq = pts.slice(0, -1);
+      let k = 1, best = -1;
+      for (let i = 1; i < uniq.length; i++) {
+        const dx = uniq[i][0] - uniq[0][0], dy = uniq[i][1] - uniq[0][1];
+        const d2 = dx * dx + dy * dy;
+        if (d2 > best) { best = d2; k = i; }
+      }
+      const left = rdp(uniq.slice(0, k + 1), eps);
+      const right = rdp([...uniq.slice(k), uniq[0]], eps);
+      return [...left, ...right.slice(1)];
+    }
+  }
+  return rdp(pts, eps);
+}
+
+function pathLength(pts) {
+  let s = 0;
+  for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  return s;
+}
+
+function traceSkeleton(sk, W, H) {
+  const A = new Uint8Array(W * H);
+  const linePixels = [];
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const p = y * W + x;
+    if (!sk[p]) continue;
+    A[p] = crossing(p, W, H, sk);
+    linePixels.push(p);
+  }
+  const isNode = p => A[p] !== 2;
+  const visited = new Uint8Array(W * H);
+  const paths = [];
+  const directSeen = new Set();
+  const coord = p => [p % W, (p / W) | 0];
+
+  for (const p of linePixels) {
+    if (!isNode(p)) continue;
+    const groups = neighborGroups(p, W, H, sk);
+    for (const group of groups) {
+      const n = group[0];
+      if (isNode(n)) {
+        const key = Math.min(p, n) + '_' + Math.max(p, n);
+        if (!directSeen.has(key)) { directSeen.add(key); paths.push([p, n]); }
+        continue;
+      }
+      if (visited[n]) continue;
+      const path = [p];
+      let prev = p, cur = n;
+      visited[cur] = 1;
+      path.push(cur);
+      let guard = 0;
+      while (!isNode(cur) && guard++ < 1000000) {
+        const nxt = chooseNext(cur, prev, W, H, sk);
+        if (nxt === null) break;
+        if (isNode(nxt)) { cur = nxt; path.push(cur); break; }
+        if (visited[nxt]) { cur = nxt; path.push(cur); break; }
+        visited[nxt] = 1;
+        prev = cur;
+        cur = nxt;
+        path.push(cur);
+      }
+      paths.push(path);
+    }
+  }
+  // 纯闭环（没有端点/分叉）
+  for (const p of linePixels) {
+    if (isNode(p) || visited[p]) continue;
+    const slots = neighborSlots(p, W, H, sk).filter(v => v >= 0);
+    if (!slots.length) { paths.push([p]); continue; }
+    const path = [p];
+    visited[p] = 1;
+    let prev = p, cur = slots[0];
+    let guard = 0;
+    while (guard++ < 1000000) {
+      if (cur === p) { path.push(p); break; }
+      if (isNode(cur) || visited[cur]) { path.push(cur); break; }
+      visited[cur] = 1;
+      path.push(cur);
+      const nxt = chooseNext(cur, prev, W, H, sk);
+      if (nxt === null) break;
+      prev = cur;
+      cur = nxt;
+    }
+    paths.push(path);
+  }
+  return { paths, A };
+}
+
+function cleanRound(pts, W0, H0, ox, oy) {
+  const out = [];
+  for (const [px, py] of pts) {
+    const x = Math.max(0, Math.min(1, +(((px - ox) / W0).toFixed(4))));
+    const y = Math.max(0, Math.min(1, +(((py - oy) / H0).toFixed(4))));
+    const last = out[out.length - 1];
+    if (!last || last[0] !== x || last[1] !== y) out.push([x, y]);
+  }
+  return out;
+}
+
+
+function lumFromRGBA(rgba, n) {
+  const lum = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const j = i * 4;
+    lum[i] = (0.2126 * rgba[j] + 0.7152 * rgba[j + 1] + 0.0722 * rgba[j + 2]) | 0;
+  }
+  return lum;
+}
+
+async function imageToStrokes(rgba, width, height, options) {
+  options = options || {};
+  const W0 = width, H0 = height, N0 = W0 * H0;
+  if (!W0 || !H0) throw new Error('图片尺寸无效');
+  const yieldFn = options.yieldFn || null;
+  const stage = async (msg) => { if (yieldFn) await yieldFn(msg); };
+  const lum = lumFromRGBA(rgba, N0);
+
+  // 自动判断黑底白线
+  const border = [];
+  for (let x = 0; x < W0; x++) border.push(lum[x], lum[(H0 - 1) * W0 + x]);
+  for (let y = 0; y < H0; y++) border.push(lum[y * W0], lum[y * W0 + W0 - 1]);
+  const borderMed = median(border);
+  let inverted = false;
+  if (options.invert === true) inverted = true;
+  else if (options.invert === false) inverted = false;
+  else inverted = borderMed < 110;
+  if (inverted) for (let i = 0; i < N0; i++) lum[i] = 255 - lum[i];
+
+  // 底色亮度（95 分位）
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < N0; i++) hist[lum[i]]++;
+  let cum = 0, bg = 255;
+  const target = N0 * 0.95;
+  for (let v = 0; v < 256; v++) { cum += hist[v]; if (cum >= target) { bg = v; break; } }
+  let threshold = options.threshold != null ? +options.threshold : Math.round(bg * 0.62);
+  threshold = Math.max(15, Math.min(240, threshold));
+
+  await stage('二值化');
+  // 加一圈白边，避免贴边线头丢失/访问越界
+  const W = W0 + 2, H = H0 + 2;
+  const mask = new Uint8Array(W * H);
+  for (let y = 0; y < H0; y++) for (let x = 0; x < W0; x++) {
+    if (lum[y * W0 + x] < threshold) mask[(y + 1) * W + (x + 1)] = 1;
+  }
+
+  const { lab, comps } = labelComponents(mask, W, H);
+  const minArea = Math.max(4, Math.round(N0 * 8e-6));
+  const kept = comps.filter(c => c.area >= minArea);
+  if (!kept.length) throw new Error('没有识别到深色线条（可调阈值或反色）');
+  const clean = new Uint8Array(W * H);
+  for (const c of kept) for (const p of c.pix) clean[p] = 1;
+
+  const dist = distanceTransform(clean, W, H);
+  await stage('细化');
+  const skel = thin(clean, W, H);
+
+  // 用骨架处的距离中位数估计普通线宽（半宽）
+  const halfs = [];
+  for (let i = 0; i < W * H; i++) if (skel[i]) halfs.push(dist[i]);
+  if (!halfs.length) throw new Error('细化失败，没有骨架');
+  const half = median(halfs);
+  const rCore = Math.max(2.5, half * 1.5);
+
+  // 实心区域：厚度远大于普通线宽的连通域
+  const fillSegs = [];
+  const fillStep = Math.max(2, Math.round(Math.min(W0, H0) * 0.0018));
+  let filledCount = 0;
+  for (const c of kept) {
+    let core = 0;
+    for (const p of c.pix) if (dist[p] >= rCore) core++;
+    const ratio = core / c.area;
+    if (core < 8 || ratio < 0.06) continue;
+    filledCount++;
+    for (let y = c.miny; y <= c.maxy; y += fillStep) {
+      let start = -1;
+      for (let x = c.minx; x <= c.maxx + 1; x++) {
+        const inside = x <= c.maxx && lab[y * W + x] === c.id;
+        if (inside && start < 0) start = x;
+        if (!inside && start >= 0) {
+          if (x - start >= 2) fillSegs.push([[start, y], [x - 1, y]]);
+          start = -1;
+        }
+      }
+    }
+  }
+
+  await stage('描线');
+  const { paths } = traceSkeleton(skel, W, H);
+  const minLen = Math.max(2, Math.min(W0, H0) * 0.0025);
+  const eps = Math.max(0.4, Math.min(W0, H0) * 0.0011);
+  const lineStrokes = [];
+  let dropped = 0;
+  for (const path of paths) {
+    const pts = path.map(p => [p % W, (p / W) | 0]);
+    const len = pathLength(pts);
+    if (len < minLen || pts.length < 2) { dropped++; continue; }
+    const simp = simplifyPath(pts, eps);
+    if (simp.length >= 2) lineStrokes.push(simp);
+  }
+
+  const all = [...lineStrokes, ...fillSegs];
+  const strokes = [];
+  for (const s of all) {
+    const n = cleanRound(s, W0, H0, 1, 1);
+    if (n.length >= 2) strokes.push(n);
+  }
+  if (!strokes.length) throw new Error('没有生成有效笔画');
+
+  return {
+    strokes,
+    stats: {
+      width: W0, height: H0, threshold, inverted, bg,
+      components: kept.length, filledComponents: filledCount,
+      lineStrokes: lineStrokes.length, fillStrokes: fillSegs.length,
+      droppedFragments: dropped,
+      points: strokes.reduce((a, s) => a + s.length, 0),
+    },
+  };
+}
+
+global.Img2JsonCore = { imageToStrokes };
+if (typeof module !== 'undefined' && module.exports) module.exports = { imageToStrokes };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const core = window.Img2JsonCore;
+  if (!core) {
+    document.body.textContent = '核心脚本未能加载';
+    return;
+  }
+
+  const $ = id => document.getElementById(id);
+  const els = {
+    file: $('file'), drop: $('drop'), files: $('files'),
+    word: $('word'), group: $('group'),
+    invert: $('invert'), threshold: $('threshold'), maxSize: $('maxSize'),
+    gen: $('gen'), clear: $('clear'),
+    status: $('status'), result: $('result'), save: $('save'), copy: $('copy'),
+    share: $('share'), saveLink: $('saveLink'),
+    meta: $('meta'), previews: $('previews'),
+  };
+
+  const state = { items: [], last: null, busy: false, seq: 0, dataUri: null };
+  const MAX_FILES = 8;
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const tick = () => new Promise(r => requestAnimationFrame(() => r()));
+
+  // 浏览器是否支持“把文件交给系统分享面板”；不支持则隐藏分享按钮
+  const canFileShare = (() => {
+    try {
+      if (typeof File === 'undefined' || !navigator.share || !navigator.canShare) return false;
+      return !!navigator.canShare({ files: [new File(['{}'], 'share-test.json', { type: 'application/json' })] });
+    } catch (e) {
+      return false;
+    }
+  })();
+
+  function bytesToBase64(bytes) {
+    const chunk = 0x8000;
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function makeDataUri(json) {
+    const bytes = new TextEncoder().encode(json);
+    return 'data:application/json;charset=utf-8;base64,' + bytesToBase64(bytes);
+  }
+
+  function setStatus(text, tone) {
+    els.status.textContent = text || '';
+    els.status.className = 'status' + (tone ? ' ' + tone : '');
+  }
+
+  function deriveName(filename) {
+    let base = String(filename || '').replace(/\.[^.]+$/, '');
+    base = base.replace(/^(scaled[_-]?|image[_-]?|img[_-]?|screenshot[_-]?)/i, '');
+    base = base.replace(/[_-](预览|preview)$/i, '');
+    return base.trim() || '未命名';
+  }
+
+  function clearResult() {
+    state.last = null;
+    state.dataUri = null;
+    els.result.hidden = true;
+    els.previews.textContent = '';
+    els.meta.textContent = '';
+    els.save.disabled = true;
+    els.copy.disabled = true;
+    els.share.disabled = true;
+    els.share.hidden = true;
+    els.saveLink.hidden = true;
+    els.saveLink.href = '';
+  }
+
+  function refreshDownloadLink() {
+    if (!state.last) {
+      state.dataUri = null;
+      els.saveLink.hidden = true;
+      els.saveLink.href = '';
+      return;
+    }
+    try {
+      const json = currentJson();
+      const name = safeFilename(els.word.value) + '.json';
+      state.dataUri = makeDataUri(json);
+      els.saveLink.href = state.dataUri;
+      els.saveLink.download = name;
+      els.saveLink.hidden = false;
+    } catch (e) {
+      state.dataUri = null;
+      els.saveLink.hidden = true;
+      setStatus('JSON 过大，请用「复制」或「分享保存」', 'warn');
+    }
+  }
+
+  function renderFiles() {
+    els.files.textContent = '';
+    if (!state.items.length) {
+      const p = document.createElement('p');
+      p.className = 'empty';
+      p.textContent = '还没有选图';
+      els.files.appendChild(p);
+      return;
+    }
+    state.items.forEach((item, index) => {
+      const row = document.createElement('div');
+      row.className = 'file-row';
+
+      const img = document.createElement('img');
+      img.src = item.url;
+      img.alt = '';
+      img.loading = 'lazy';
+
+      const info = document.createElement('div');
+      info.className = 'file-info';
+      const name = document.createElement('div');
+      name.className = 'file-name';
+      name.textContent = item.file.name;
+      const tag = document.createElement('div');
+      tag.className = 'file-tag';
+      tag.textContent = '变体 ' + (index + 1);
+      info.appendChild(name);
+      info.appendChild(tag);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'icon-btn';
+      btn.textContent = '移除';
+      btn.addEventListener('click', () => removeItem(item.id));
+
+      row.appendChild(img);
+      row.appendChild(info);
+      row.appendChild(btn);
+      els.files.appendChild(row);
+    });
+  }
+
+  function removeItem(id) {
+    if (state.busy) return;
+    const item = state.items.find(it => it.id === id);
+    if (item) URL.revokeObjectURL(item.url);
+    state.items = state.items.filter(it => it.id !== id);
+    renderFiles();
+    clearResult();
+    setStatus(state.items.length ? '已移除一张图' : '图片已清空');
+  }
+
+  function addFiles(fileList) {
+    if (state.busy) return;
+    const all = Array.from(fileList || []).filter(f =>
+      (f.type && f.type.startsWith('image/')) ||
+      /\.(png|jpe?g|webp|bmp|gif|svg)$/i.test(f.name || '')
+    );
+    if (!all.length) {
+      setStatus('请选择图片文件', 'err');
+      return;
+    }
+    let added = 0;
+    let skipped = 0;
+    for (const file of all) {
+      if (state.items.length >= MAX_FILES) { skipped++; continue; }
+      if (file.size > 80 * 1024 * 1024) { skipped++; continue; }
+      const dup = state.items.some(it =>
+        it.file.name === file.name && it.file.size === file.size && it.file.lastModified === file.lastModified
+      );
+      if (dup) { skipped++; continue; }
+      const item = { id: ++state.seq, file, url: URL.createObjectURL(file) };
+      state.items.push(item);
+      added++;
+      if (state.items.length === 1 && !els.word.value.trim()) {
+        els.word.value = deriveName(file.name);
+      }
+    }
+    renderFiles();
+    if (added) clearResult();
+    if (skipped) setStatus(`已加入 ${added} 张，忽略 ${skipped} 张（重复、过大或超过 ${MAX_FILES} 张）`, 'warn');
+    else setStatus(`已加入 ${added} 张图`);
+  }
+
+  function readOptions() {
+    const invVal = els.invert.value;
+    const invert = invVal === 'on' ? true : invVal === 'off' ? false : null;
+    let threshold = null;
+    const raw = els.threshold.value.trim();
+    if (raw !== '') {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 15 || n > 240) throw new Error('阈值应为 15–240，留空则自动');
+      threshold = n;
+    }
+    const maxSize = Number(els.maxSize.value);
+    return { invert, threshold, maxSize };
+  }
+
+  function loadViaImage(file, maxSize) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth || img.width;
+          const h = img.naturalHeight || img.height;
+          if (!w || !h) throw new Error('图片尺寸无效');
+          const scale = Math.min(1, maxSize / Math.max(w, h));
+          const cw = Math.max(1, Math.round(w * scale));
+          const ch = Math.max(1, Math.round(h * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = cw;
+          canvas.height = ch;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(img, 0, 0, cw, ch);
+          const data = ctx.getImageData(0, 0, cw, ch).data;
+          URL.revokeObjectURL(url);
+          resolve({ data, width: cw, height: ch });
+        } catch (e) {
+          URL.revokeObjectURL(url);
+          reject(e);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('浏览器无法解码这张图片（HEIC 请先转 JPG/PNG）'));
+      };
+      img.src = url;
+    });
+  }
+
+  async function loadPixels(file, maxSize) {
+    let bitmap = null;
+    try {
+      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch (e) {
+      try {
+        bitmap = await createImageBitmap(file);
+      } catch (e2) {
+        return loadViaImage(file, maxSize);
+      }
+    }
+    try {
+      const w = bitmap.width, h = bitmap.height;
+      if (!w || !h) throw new Error('图片尺寸无效');
+      const scale = Math.min(1, maxSize / Math.max(w, h));
+      const cw = Math.max(1, Math.round(w * scale));
+      const ch = Math.max(1, Math.round(h * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(bitmap, 0, 0, cw, ch);
+      const data = ctx.getImageData(0, 0, cw, ch).data;
+      return { data, width: cw, height: ch };
+    } finally {
+      if (bitmap && bitmap.close) bitmap.close();
+    }
+  }
+
+  function drawPreview(canvas, strokes) {
+    const size = canvas.width;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = Math.max(2, size * 0.005);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const stroke of strokes) {
+      if (!stroke || stroke.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(stroke[0][0] * size, stroke[0][1] * size);
+      for (let i = 1; i < stroke.length; i++) {
+        ctx.lineTo(stroke[i][0] * size, stroke[i][1] * size);
+      }
+      ctx.stroke();
+    }
+  }
+
+  function renderResult() {
+    if (!state.last) return;
+    const { variants } = state.last;
+    const totalStrokes = variants.reduce((a, v) => a + v.strokes.length, 0);
+    const totalPoints = variants.reduce((a, v) => a + v.strokes.reduce((b, s) => b + s.length, 0), 0);
+    els.meta.textContent = `${variants.length} 个变体 · ${totalStrokes} 笔 · ${totalPoints} 点`;
+    els.result.hidden = false;
+    els.save.disabled = false;
+    els.copy.disabled = false;
+    els.share.hidden = !canFileShare;
+    els.share.disabled = false;
+    refreshDownloadLink();
+    els.previews.textContent = '';
+    variants.forEach((variant, index) => {
+      const box = document.createElement('div');
+      box.className = 'preview-box';
+      const label = document.createElement('div');
+      label.className = 'preview-label';
+      label.textContent = '变体 ' + (index + 1);
+      const canvas = document.createElement('canvas');
+      canvas.className = 'preview-canvas';
+      canvas.width = 520;
+      canvas.height = 520;
+      drawPreview(canvas, variant.strokes);
+      box.appendChild(label);
+      box.appendChild(canvas);
+      els.previews.appendChild(box);
+    });
+  }
+
+  function currentJson() {
+    const group = els.group.value.trim() || '其他';
+    return JSON.stringify({ group, variants: state.last.variants });
+  }
+
+  function safeFilename(name) {
+    const s = String(name || '未命名').trim().replace(/[\\/:*?"<>|]/g, '_').replace(/[. ]+$/, '');
+    return s || '未命名';
+  }
+
+  function saveJson() {
+    if (!state.last) return;
+    refreshDownloadLink();
+    if (!state.dataUri) return;
+    const name = safeFilename(els.word.value) + '.json';
+    // 用 data: 直链，不用 blob:。file:// 页面产生的 blob:null 在 Via / 部分 WebView 会下载失败（B02）。
+    const a = document.createElement('a');
+    a.href = state.dataUri;
+    a.download = name;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { try { a.remove(); } catch (e) {} }, 120000);
+    setStatus('已发出下载请求：' + name + '；若未开始，请用备用保存链接、分享或复制', 'ok');
+  }
+
+  async function shareJson() {
+    if (!state.last) return;
+    const json = currentJson();
+    const filename = safeFilename(els.word.value) + '.json';
+    try {
+      const file = new File([json], filename, { type: 'application/json' });
+      if (!navigator.share || !navigator.canShare || !navigator.canShare({ files: [file] })) {
+        setStatus('此浏览器不支持文件分享，请用下载或复制', 'warn');
+        return;
+      }
+      await navigator.share({ files: [file], title: filename });
+      setStatus('已打开分享面板，选择保存到文件', 'ok');
+    } catch (e) {
+      if (e && e.name === 'AbortError') setStatus('已取消分享');
+      else setStatus('分享失败：' + (e && e.message ? e.message : e), 'err');
+    }
+  }
+
+  function copyJson() {
+    if (!state.last) return;
+    const text = currentJson();
+    const fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.remove();
+      setStatus(ok ? '已复制 JSON' : '复制失败，请用下载按钮', ok ? 'ok' : 'err');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        () => setStatus('已复制 JSON', 'ok'),
+        () => fallback()
+      );
+    } else {
+      fallback();
+    }
+  }
+
+  function setBusy(busy) {
+    state.busy = busy;
+    els.gen.disabled = busy;
+    els.clear.disabled = busy;
+    els.file.disabled = busy;
+    els.invert.disabled = busy;
+    els.threshold.disabled = busy;
+    els.maxSize.disabled = busy;
+    els.share.disabled = busy;
+    els.drop.classList.toggle('disabled', busy);
+    document.body.classList.toggle('is-busy', busy);
+  }
+
+  async function generate() {
+    if (state.busy) return;
+    if (!state.items.length) { setStatus('请先选择图片', 'err'); return; }
+    const word = els.word.value.trim();
+    if (!word) { setStatus('请填写词名', 'err'); els.word.focus(); return; }
+    let options;
+    try { options = readOptions(); } catch (e) { setStatus(e.message, 'err'); return; }
+
+    setBusy(true);
+    clearResult();
+    const results = [];
+    try {
+      for (let i = 0; i < state.items.length; i++) {
+        const item = state.items[i];
+        setStatus(`处理 ${i + 1}/${state.items.length}：${item.file.name} · 读取图片`);
+        await sleep(20);
+        const pixels = await loadPixels(item.file, options.maxSize);
+        const r = await core.imageToStrokes(pixels.data, pixels.width, pixels.height, {
+          invert: options.invert,
+          threshold: options.threshold,
+          yieldFn: async stage => {
+            setStatus(`处理 ${i + 1}/${state.items.length}：${item.file.name} · ${stage}`);
+            await sleep(0);
+          },
+        });
+        results.push({ strokes: r.strokes });
+        setStatus(`处理 ${i + 1}/${state.items.length}：${item.file.name} 完成（${r.strokes.length} 笔）`);
+        await sleep(0);
+      }
+      state.last = { variants: results };
+      setStatus('生成完成，可以下载 JSON', 'ok');
+      renderResult();
+      els.result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (e) {
+      console.error(e);
+      setStatus('生成失败：' + (e && e.message ? e.message : e), 'err');
+      clearResult();
+    } finally {
+      setBusy(false);
+      els.save.disabled = !state.last;
+      els.copy.disabled = !state.last;
+      els.share.disabled = !state.last || !canFileShare;
+      if (state.last) {
+        els.share.hidden = !canFileShare;
+        refreshDownloadLink();
+      } else {
+        els.share.hidden = true;
+        els.saveLink.hidden = true;
+      }
+    }
+  }
+
+  function clearAll() {
+    if (state.busy) return;
+    for (const item of state.items) URL.revokeObjectURL(item.url);
+    state.items = [];
+    renderFiles();
+    els.file.value = '';
+    els.word.value = '';
+    els.group.value = '其他';
+    clearResult();
+    setStatus('已清空');
+  }
+
+  els.drop.addEventListener('click', () => { if (!state.busy) els.file.click(); });
+  els.drop.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!state.busy) els.file.click();
+    }
+  });
+  ['dragenter', 'dragover'].forEach(ev => {
+    els.drop.addEventListener(ev, e => {
+      e.preventDefault();
+      if (!state.busy) els.drop.classList.add('over');
+    });
+  });
+  ['dragleave', 'drop'].forEach(ev => {
+    els.drop.addEventListener(ev, e => {
+      e.preventDefault();
+      els.drop.classList.remove('over');
+    });
+  });
+  els.drop.addEventListener('drop', e => {
+    if (state.busy) return;
+    if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
+  });
+  els.file.addEventListener('change', () => {
+    addFiles(els.file.files);
+    els.file.value = '';
+  });
+  els.gen.addEventListener('click', generate);
+  els.clear.addEventListener('click', clearAll);
+  els.save.addEventListener('click', saveJson);
+  els.copy.addEventListener('click', copyJson);
+  els.share.addEventListener('click', shareJson);
+  [els.word, els.group].forEach(el => {
+    el.addEventListener('input', () => { if (state.last) refreshDownloadLink(); });
+  });
+  [els.invert, els.threshold, els.maxSize].forEach(el => {
+    el.addEventListener('change', () => {
+      if (state.last) {
+        clearResult();
+        setStatus('设置已改，请重新生成', 'warn');
+      }
+    });
+  });
+
+  els.save.disabled = true;
+  els.copy.disabled = true;
+  els.share.hidden = !canFileShare;
+  els.share.disabled = true;
+  els.saveLink.hidden = true;
+  renderFiles();
+  setStatus('等待选图');
+})();
+
+</script>
+</body>
+</html>
