@@ -43,6 +43,7 @@ var stopFlag = false;
 var paused = 0;
 var calibrating = false;
 var win = null;
+var ball = null;
 var autoLast = null;
 var autoMiss = 0;
 var lastVariantKey = "";
@@ -52,6 +53,7 @@ var badFiles = 0;
 
 // ---------------------------------------------------------------- 工具
 importClass("android.view.MotionEvent");
+importClass(android.graphics.drawable.GradientDrawable);
 
 var density = context.getResources().getDisplayMetrics().density;
 function dp(v) {
@@ -565,12 +567,108 @@ function setStatus(s) {
 }
 
 function setTouchable(b) {
-    if (!win) return;
     try {
-        ui.run(function () {
+        if (win) ui.run(function () {
             try { win.setTouchable(b); } catch (e) {}
         });
     } catch (e) {}
+    try {
+        if (ball) ui.run(function () {
+            try { ball.setTouchable(b); } catch (e) {}
+        });
+    } catch (e) {}
+}
+
+function closeBall() {
+    try { if (ball) ball.close(); } catch (e) {}
+    ball = null;
+}
+
+function closePanel() {
+    try { if (win) win.close(); } catch (e) {}
+    win = null;
+    try {
+        ui.run(function () {
+            try { if (ball) ball.ballText.setText("画"); } catch (e) {}
+        });
+    } catch (e) {}
+}
+
+function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// 悬浮球：点一下展开面板，拖动可移动
+function createBall() {
+    closeBall();
+    ball = floaty.rawWindow(
+        <frame id="ballBg" w="56dp" h="56dp" gravity="center">
+            <text id="ballText" text="画" textColor="#FFFFFF"
+                  textSize="18sp" gravity="center" />
+        </frame>
+    );
+    ball.setSize(dp(56), dp(56));
+    try {
+        var d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(colors.parseColor("#2563EB"));
+        d.setStroke(dp(2), colors.parseColor("#E2E8F0"));
+        ball.ballBg.setBackground(d);
+    } catch (e) {
+        logLine("悬浮球背景失败: " + e);
+    }
+    var size = dp(56);
+    var bx = store.get("ballX", -1);
+    var by = store.get("ballY", -1);
+    if (bx === null || bx < 0) bx = device.width - size - dp(8);
+    if (by === null || by < 0) by = Math.round(device.height * 0.4);
+    bx = clamp(Math.round(bx), 0, Math.max(0, device.width - size));
+    by = clamp(Math.round(by), 0, Math.max(0, device.height - size));
+    ball.setPosition(bx, by);
+
+    var drag = { x: 0, y: 0, wx: 0, wy: 0, moved: false };
+    ball.ballBg.setOnTouchListener(function (v, ev) {
+        var a = ev.getAction();
+        if (a === MotionEvent.ACTION_DOWN) {
+            drag.x = ev.getRawX();
+            drag.y = ev.getRawY();
+            drag.wx = ball.getX();
+            drag.wy = ball.getY();
+            drag.moved = false;
+            return true;
+        } else if (a === MotionEvent.ACTION_MOVE) {
+            var nx = drag.wx + (ev.getRawX() - drag.x);
+            var ny = drag.wy + (ev.getRawY() - drag.y);
+            ball.setPosition(Math.round(nx), Math.round(ny));
+            if (Math.abs(nx - drag.wx) > dp(6) || Math.abs(ny - drag.wy) > dp(6)) {
+                drag.moved = true;
+            }
+            return true;
+        } else if (a === MotionEvent.ACTION_UP) {
+            if (drag.moved) {
+                var fx = clamp(Math.round(ball.getX()), 0, Math.max(0, device.width - size));
+                var fy = clamp(Math.round(ball.getY()), 0, Math.max(0, device.height - size));
+                ball.setPosition(fx, fy);
+                store.put("ballX", fx);
+                store.put("ballY", fy);
+                if (win) threads.start(function () { closePanel(); });
+            } else {
+                threads.start(function () {
+                    try {
+                        if (win) {
+                            closePanel();
+                        } else {
+                            createPanel();
+                        }
+                    } catch (e) {
+                        logLine("展开面板失败: " + e);
+                    }
+                });
+            }
+            return true;
+        }
+        return true;
+    });
 }
 
 function updateButtons() {
@@ -693,78 +791,71 @@ function openSettings() {
 }
 
 function createPanel() {
-    if (win) {
-        try { win.close(); } catch (e) {}
-        win = null;
-    }
+    closePanel();
     win = floaty.rawWindow(
-        <vertical bg="#F4F6FA" padding="8">
-            <horizontal gravity="center_vertical">
-                <text id="title" text="自动画图 · 拖动" textColor="#0F172A"
-                      textSize="14sp" layout_weight="1" w="0" padding="4" />
-                <text id="btnCfg" text="设置" textColor="#2563EB"
-                      textSize="13sp" padding="6" />
-                <text id="btnExit" text="退出" textColor="#DC2626"
-                      textSize="13sp" padding="6" />
+        <vertical bg="#F4F6FA" padding="4">
+            <horizontal>
+                <button id="btnInput" text="输入词" textSize="11sp"
+                        w="68dp" h="34dp" padding="0" />
+                <button id="btnWords" text="词表" textSize="11sp"
+                        w="68dp" h="34dp" padding="0" />
             </horizontal>
             <horizontal>
-                <button id="btnInput" text="输入词" textSize="12sp"
-                        layout_weight="1" w="0" h="40dp" padding="0" />
-                <button id="btnWords" text="词表" textSize="12sp"
-                        layout_weight="1" w="0" h="40dp" padding="0" />
-                <button id="btnCal" text="标定" textSize="12sp"
-                        layout_weight="1" w="0" h="40dp" padding="0" />
+                <button id="btnCal" text="标定" textSize="11sp"
+                        w="68dp" h="34dp" padding="0" />
+                <button id="btnAuto" text="自动:关" textSize="11sp"
+                        w="68dp" h="34dp" padding="0" />
             </horizontal>
             <horizontal>
-                <button id="btnAuto" text="自动:关" textSize="12sp"
-                        layout_weight="1" w="0" h="40dp" padding="0" />
-                <button id="btnSpeed" text="速度:中" textSize="12sp"
-                        layout_weight="1" w="0" h="40dp" padding="0" />
-                <button id="btnRedraw" text="重画" textSize="12sp"
-                        layout_weight="1" w="0" h="40dp" padding="0" />
+                <button id="btnSpeed" text="速度:中" textSize="11sp"
+                        w="68dp" h="34dp" padding="0" />
+                <button id="btnRedraw" text="重画" textSize="11sp"
+                        w="68dp" h="34dp" padding="0" />
+            </horizontal>
+            <horizontal>
+                <button id="btnCfg" text="设置" textSize="11sp"
+                        w="68dp" h="34dp" padding="0" />
+                <button id="btnExit" text="退出" textSize="11sp"
+                        w="68dp" h="34dp" padding="0" />
             </horizontal>
             <text id="status" text="就绪" textColor="#475569"
-                  textSize="11sp" padding="2" />
+                  textSize="10sp" padding="1" w="136dp" />
         </vertical>
     );
-    win.setSize(dp(280), -2);
-    var sx = store.get("winX", -1);
-    var sy = store.get("winY", -1);
-    if (sx === null || sx < 0) sx = device.width - dp(280) - dp(4);
-    if (sy === null || sy < 0) sy = dp(150);
-    win.setPosition(Math.round(sx), Math.round(sy));
-
-    var drag = { x: 0, y: 0, wx: 0, wy: 0, tx: 0, ty: 0, moved: false };
-    win.title.setOnTouchListener(function (v, ev) {
-        var a = ev.getAction();
-        if (a === MotionEvent.ACTION_DOWN) {
-            drag.x = ev.getRawX();
-            drag.y = ev.getRawY();
-            drag.wx = win.getX();
-            drag.wy = win.getY();
-            drag.tx = drag.wx;
-            drag.ty = drag.wy;
-            drag.moved = false;
-            return true;
-        } else if (a === MotionEvent.ACTION_MOVE) {
-            var nx = drag.wx + (ev.getRawX() - drag.x);
-            var ny = drag.wy + (ev.getRawY() - drag.y);
-            drag.tx = nx;
-            drag.ty = ny;
-            win.setPosition(Math.round(nx), Math.round(ny));
-            if (Math.abs(nx - drag.wx) > 4 || Math.abs(ny - drag.wy) > 4) {
-                drag.moved = true;
-            }
-            return true;
-        } else if (a === MotionEvent.ACTION_UP) {
-            if (drag.moved) {
-                store.put("winX", Math.round(drag.tx));
-                store.put("winY", Math.round(drag.ty));
-            }
-            return true;
-        }
-        return true;
-    });
+    var pw = dp(144);
+    var ph = dp(160);
+    win.setSize(pw, -2);
+    // 贴着悬浮球展开，并收在屏幕内
+    var bs = dp(56);
+    var bx = store.get("ballX", -1);
+    var by = store.get("ballY", -1);
+    if (ball) {
+        try { bx = ball.getX(); by = ball.getY(); } catch (e) {}
+    }
+    if (bx === null || bx < 0) bx = device.width - bs - dp(8);
+    if (by === null || by < 0) by = Math.round(device.height * 0.4);
+    var gap = dp(6);
+    var sx, sy;
+    if (device.width - (bx + bs) >= pw + gap) {
+        sx = bx + bs + gap;
+        sy = by + bs / 2 - ph / 2;
+    } else if (bx >= pw + gap) {
+        sx = bx - pw - gap;
+        sy = by + bs / 2 - ph / 2;
+    } else {
+        sx = bx + bs / 2 - pw / 2;
+        sy = device.height - (by + bs) >= ph + gap
+            ? by + bs + gap
+            : by - ph - gap;
+    }
+    sx = clamp(Math.round(sx), dp(4), Math.max(dp(4), device.width - pw - dp(4)));
+    sy = clamp(Math.round(sy), dp(4), Math.max(dp(4), device.height - ph - dp(4)));
+    win.setPosition(sx, sy);
+    try {
+        ui.run(function () {
+            try { if (ball) ball.ballText.setText("收"); } catch (e) {}
+        });
+    } catch (e) {}
 
     win.btnInput.click(function () {
         threads.start(openInputDialog);
@@ -778,6 +869,7 @@ function createPanel() {
     win.btnExit.click(function () {
         threads.start(function () {
             try { if (win) win.close(); } catch (e) {}
+            try { if (ball) ball.close(); } catch (e) {}
             exit();
         });
     });
@@ -818,9 +910,8 @@ function createPanel() {
         calibrating = true;
         threads.start(function () {
             try {
-                var old = win;
-                win = null;
-                try { if (old) old.close(); } catch (e) {}
+                closePanel();
+                closeBall();
                 var r = calibrate();
                 if (r) {
                     cfg.rect = r;
@@ -834,7 +925,7 @@ function createPanel() {
                 toastMsg("标定失败：" + e);
             } finally {
                 calibrating = false;
-                createPanel();
+                createBall();
             }
         });
     });
@@ -873,6 +964,7 @@ function main() {
 
     events.on("exit", function () {
         try { if (win) win.close(); } catch (e) {}
+        try { if (ball) ball.close(); } catch (e) {}
         try { floaty.closeAll(); } catch (e) {}
     });
     try {
@@ -887,7 +979,7 @@ function main() {
         logLine("按键监听失败: " + e);
     }
 
-    createPanel();
+    createBall();
     startAutoLoop();
     setInterval(function () {}, 1000); // 保持脚本运行
     toastMsg(realCount === 0
